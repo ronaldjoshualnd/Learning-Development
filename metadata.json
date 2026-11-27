@@ -1,0 +1,8 @@
+{
+  "name": "KITCHEN LEARNING",
+  "description": "Aplikasi pembelajaran interaktif, simulasi kerja dapur, dan asesmen kompetensi staf restoran berbasis Food Safety, HACCP, FAT TOM, BPOM, dan SKKNI/BNSP untuk jenjang Cook Helper, Cook, dan Leader Cook.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,703 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedOwner() {
+      return isSignedIn() &&
+             request.auth.token.email == 'ronaldjoshualnd@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function callerUserDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isOwnerRole() {
+      return isBootstrappedOwner() ||
+             (isSignedIn() && callerUserDocExists() && callerRole() == 'OWNER');
+    }
+
+    function hasRolePerm(permKey) {
+      return isOwnerRole() || (
+        isSignedIn() &&
+        callerUserDocExists() &&
+        exists(/databases/$(database)/documents/permissions/$(callerRole())) &&
+        get(/databases/$(database)/documents/permissions/$(callerRole())).data[permKey] == true
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLevelId(levelId) {
+      return levelId is string && levelId.size() >= 2 && levelId.size() <= 64 && levelId.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidScore(val) {
+      return val is int && val >= 0 && val <= 100;
+    }
+
+    function isValidOptionalScore(val) {
+      return val is int && val >= -1 && val <= 100;
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list &&
+             listVal.size() <= maxItems &&
+             (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidStaffProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.role is string && data.role.size() >= 2 && data.role.size() <= 40 &&
+             data.outletId is string && data.outletId.size() <= 64 &&
+             data.department is string && data.department.size() >= 2 && data.department.size() <= 50 &&
+             data.positionTitle is string && data.positionTitle.size() >= 1 && data.positionTitle.size() <= 60 &&
+             isValidLevelId(data.activeLevelId) &&
+             data.passingScore is int && data.passingScore >= 50 && data.passingScore <= 100 &&
+             data.xpPoints is int && data.xpPoints >= 0 && data.xpPoints <= 1000000 &&
+             data.trainerModeEnabled is bool &&
+             data.accountStatus in ['ACTIVE', 'INACTIVE'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLevelProgress(data, userId, levelId) {
+      return data.userId is string && data.userId == userId &&
+             data.levelId is string && data.levelId == levelId && isValidLevelId(data.levelId) &&
+             isValidOptionalScore(data.preTestScore) &&
+             isValidOptionalScore(data.postTestScore) &&
+             isValidScore(data.hazardScore) &&
+             isValidScore(data.decisionScore) &&
+             isValidScore(data.simulationScore) &&
+             isValidScore(data.foodSafetyScore) &&
+             isValidScore(data.haccpScore) &&
+             isValidScore(data.fatTomScore) &&
+             isValidStringList(data.completedModules, 30) &&
+             isValidStringList(data.completedSimulations, 30) &&
+             isValidStringList(data.weakCompetencies, 30) &&
+             data.certificateIssued is bool &&
+             data.readinessStatus in ['BELUM_SIAP', 'PERLU_COACHING', 'SIAP_OBSERVASI', 'DIREKOMENDASIKAN'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTestAttempt(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidLevelId(data.levelId) &&
+             data.testType in ['PRE_TEST', 'POST_TEST'] &&
+             isValidScore(data.scorePercent) &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 50 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 50 &&
+             isValidScore(data.hazardScore) &&
+             isValidScore(data.decisionScore) &&
+             data.passed is bool &&
+             isValidStringList(data.weakTopics, 20) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSimulationLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidLevelId(data.levelId) &&
+             data.simulationId is string && data.simulationId.size() >= 1 && data.simulationId.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             isValidScore(data.scorePercent) &&
+             data.decisionQuality in ['TEPAT', 'PERLU_KOREKSI', 'BERISIKO'] &&
+             data.notes is string && data.notes.size() <= 400 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidTrainerAssessment(data, userId) {
+      return data.assessorUid is string && data.assessorUid == userId &&
+             data.candidateName is string && data.candidateName.size() >= 1 && data.candidateName.size() <= 80 &&
+             data.candidatePosition is string && data.candidatePosition.size() >= 1 && data.candidatePosition.size() <= 60 &&
+             isValidLevelId(data.targetLevelId) &&
+             isValidScore(data.knowledgeScore) &&
+             isValidScore(data.skillScore) &&
+             isValidScore(data.attitudeScore) &&
+             isValidScore(data.complianceScore) &&
+             isValidScore(data.foodSafetyBehaviorScore) &&
+             isValidScore(data.accuracyScore) &&
+             isValidScore(data.consistencyScore) &&
+             isValidScore(data.decisionMakingScore) &&
+             isValidScore(data.overallScore) &&
+             data.recommendation in ['SIAP_NAIK_LEVEL', 'PERLU_COACHING', 'REMEDIAL_WAJIB'] &&
+             data.coachingNotes is string && data.coachingNotes.size() <= 1000 &&
+             isValidStringList(data.remedialModules, 20) &&
+             isValidStringList(data.passedCriteria, 20) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCustomAssessment(data, userId) {
+      return data.creatorUid is string && data.creatorUid == userId &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             isValidLevelId(data.targetLevelId) &&
+             data.competencyUnit is string && data.competencyUnit.size() >= 2 && data.competencyUnit.size() <= 140 &&
+             data.focusArea in ['FOOD_SAFETY', 'HACCP', 'FAT_TOM', 'BPOM_COMPLIANCE'] &&
+             data.passingScore is int && data.passingScore >= 50 && data.passingScore <= 100 &&
+             isValidStringList(data.criteriaList, 15) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidRoleDefinition(data, roleId) {
+      return data.roleKey is string && data.roleKey == roleId && isValidId(data.roleKey) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+             data.description is string && data.description.size() <= 240 &&
+             data.systemProtected is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRolePermissions(data, roleId) {
+      return data.roleKey is string && data.roleKey == roleId && isValidId(data.roleKey) &&
+             data.usersCrud is bool &&
+             data.outletsCrud is bool &&
+             data.modulesCrud is bool &&
+             data.quizzesCrud is bool &&
+             data.designConfig is bool &&
+             data.rolesCrud is bool &&
+             data.permissionsConfig is bool &&
+             data.reportsView is bool &&
+             data.backupRestore is bool &&
+             data.systemSettings is bool &&
+             data.auditLogView is bool &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (roleId != 'OWNER' || (
+               data.usersCrud && data.outletsCrud && data.modulesCrud && data.quizzesCrud &&
+               data.designConfig && data.rolesCrud && data.permissionsConfig &&
+               data.reportsView && data.backupRestore && data.systemSettings && data.auditLogView
+             ));
+    }
+
+    function isValidOutlet(data) {
+      return data.code is string && data.code.size() >= 1 && data.code.size() <= 24 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             data.city is string && data.city.size() >= 1 && data.city.size() <= 60 &&
+             data.region is string && data.region.size() <= 60 &&
+             data.managerTitle is string && data.managerTitle.size() <= 80 &&
+             data.status in ['ACTIVE', 'INACTIVE'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDepartment(data) {
+      return data.code is string && data.code.size() >= 1 && data.code.size() <= 24 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+             data.description is string && data.description.size() <= 200 &&
+             data.status in ['ACTIVE', 'INACTIVE'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTrainingLevel(data, levelId) {
+      return data.levelKey is string && data.levelKey == levelId && isValidLevelId(data.levelKey) &&
+             data.orderIndex is int && data.orderIndex >= 1 && data.orderIndex <= 50 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.subtitle is string && data.subtitle.size() <= 140 &&
+             data.themeSummary is string && data.themeSummary.size() <= 300 &&
+             data.passingScore is int && data.passingScore >= 50 && data.passingScore <= 100 &&
+             data.status in ['ACTIVE', 'ARCHIVED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidModule(data) {
+      return isValidLevelId(data.levelId) &&
+             data.department is string && data.department.size() >= 2 && data.department.size() <= 50 &&
+             data.moduleCode is string && data.moduleCode.size() >= 2 && data.moduleCode.size() <= 60 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.summary is string && data.summary.size() <= 600 &&
+             data.whyItMatters is string && data.whyItMatters.size() <= 800 &&
+             isValidStringList(data.howToDoIt, 20) &&
+             data.riskIfWrong is string && data.riskIfWrong.size() <= 600 &&
+             data.bpomOrSkkniRef is string && data.bpomOrSkkniRef.size() <= 200 &&
+             data.status in ['PUBLISHED', 'DRAFT'] &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLesson(data) {
+      return data.moduleId is string && isValidId(data.moduleId) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.contentType in ['TEXT', 'VIDEO', 'IMAGE', 'SIMULATION'] &&
+             data.contentBody is string && data.contentBody.size() <= 3000 &&
+             data.mediaUrl is string && data.mediaUrl.size() <= 500 &&
+             data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 300 &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuiz(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             isValidLevelId(data.levelId) &&
+             data.moduleId is string && data.moduleId.size() <= 128 &&
+             data.testType in ['PRE_TEST', 'POST_TEST'] &&
+             data.passingScore is int && data.passingScore >= 50 && data.passingScore <= 100 &&
+             data.timeLimitMinutes is int && data.timeLimitMinutes >= 5 && data.timeLimitMinutes <= 180 &&
+             data.status in ['ACTIVE', 'DRAFT'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuestion(data) {
+      return data.quizId is string && data.quizId.size() <= 128 &&
+             isValidLevelId(data.levelId) &&
+             data.testType in ['PRE_TEST', 'POST_TEST'] &&
+             data.format is string && data.format.size() >= 2 && data.format.size() <= 40 &&
+             data.domain is string && data.domain.size() >= 2 && data.domain.size() <= 40 &&
+             data.topicTag is string && data.topicTag.size() >= 1 && data.topicTag.size() <= 80 &&
+             data.visualCue is string && data.visualCue.size() <= 200 &&
+             data.prompt is string && data.prompt.size() >= 4 && data.prompt.size() <= 600 &&
+             isValidStringList(data.options, 6) && data.options.size() >= 2 &&
+             data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex < data.options.size() &&
+             data.explanation is string && data.explanation.size() <= 600 &&
+             data.foodSafetyPrinciple is string && data.foodSafetyPrinciple.size() <= 240 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuizResult(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+             data.outletId is string && data.outletId.size() <= 64 &&
+             data.department is string && data.department.size() <= 50 &&
+             isValidLevelId(data.levelId) &&
+             data.testType in ['PRE_TEST', 'POST_TEST'] &&
+             isValidScore(data.scorePercent) &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 50 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 50 &&
+             data.passed is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLearningProgressSummary(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+             data.outletId is string && data.outletId.size() <= 64 &&
+             data.department is string && data.department.size() <= 50 &&
+             isValidLevelId(data.levelId) &&
+             data.completedModulesCount is int && data.completedModulesCount >= 0 && data.completedModulesCount <= 200 &&
+             data.completedSimulationsCount is int && data.completedSimulationsCount >= 0 && data.completedSimulationsCount <= 200 &&
+             isValidOptionalScore(data.preTestScore) &&
+             isValidOptionalScore(data.postTestScore) &&
+             data.readinessStatus in ['BELUM_SIAP', 'PERLU_COACHING', 'SIAP_OBSERVASI', 'DIREKOMENDASIKAN'] &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid == request.auth.uid &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             data.actorRole is string && data.actorRole.size() >= 2 && data.actorRole.size() <= 40 &&
+             data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 40 &&
+             data.targetCollection is string && data.targetCollection.size() >= 2 && data.targetCollection.size() <= 50 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.targetLabel is string && data.targetLabel.size() <= 140 &&
+             data.riskLevel in ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] &&
+             data.details is string && data.details.size() <= 600 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSystemSettings(data, settingId) {
+      return settingId in ['app_config', 'theme_config'] &&
+             data.settingType in ['APP_CONFIG', 'THEME_CONFIG'] &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 80 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('brandName' in data) || (data.brandName is string && data.brandName.size() <= 60)) &&
+             (!('controlCenterTitle' in data) || (data.controlCenterTitle is string && data.controlCenterTitle.size() <= 80)) &&
+             (!('heroTitle' in data) || (data.heroTitle is string && data.heroTitle.size() <= 100)) &&
+             (!('heroSubtitle' in data) || (data.heroSubtitle is string && data.heroSubtitle.size() <= 160)) &&
+             (!('primaryPalette' in data) || data.primaryPalette in ['MINT', 'OCEAN', 'TERRACOTTA', 'INDIGO', 'SLATE']) &&
+             (!('cardRadiusDp' in data) || (data.cardRadiusDp is int && data.cardRadiusDp >= 8 && data.cardRadiusDp <= 32)) &&
+             (!('darkModeDefault' in data) || data.darkModeDefault is bool) &&
+             (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+             (!('defaultPassingScore' in data) || (data.defaultPassingScore is int && data.defaultPassingScore >= 50 && data.defaultPassingScore <= 100)) &&
+             (!('autoBackupBeforeDelete' in data) || data.autoBackupBeforeDelete is bool) &&
+             (!('simulationEnabled' in data) || data.simulationEnabled is bool) &&
+             (!('trainerModeDefault' in data) || data.trainerModeDefault is bool);
+    }
+
+    function isValidBackup(data) {
+      return data.createdByUid is string && data.createdByUid == request.auth.uid &&
+             data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+             data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 200 &&
+             data.summaryCounts is string && data.summaryCounts.size() <= 300 &&
+             data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 400000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection Match Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || hasRolePerm('usersCrud') || hasRolePerm('reportsView'));
+      allow list: if hasRolePerm('usersCrud') || hasRolePerm('reportsView');
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'outletId', 'department', 'positionTitle', 'activeLevelId', 'passingScore', 'xpPoints', 'trainerModeEnabled', 'accountStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'role', 'outletId', 'department', 'positionTitle', 'activeLevelId', 'passingScore', 'xpPoints', 'trainerModeEnabled', 'accountStatus', 'createdAt', 'updatedAt']) &&
+                       isValidStaffProfile(incoming(), userId) && (
+                         // Bootstrapped Owner creating their own profile
+                         (isOwner(userId) && isBootstrappedOwner() && incoming().role == 'OWNER') ||
+                         // Self-registration as STAFF only (prevents privilege escalation)
+                         (isOwner(userId) && incoming().role == 'STAFF') ||
+                         // Owner or authorized Admin creating managed user accounts (non-OWNER unless creator is OWNER)
+                         (hasRolePerm('usersCrud') && (incoming().role != 'OWNER' || isOwnerRole()))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidStaffProfile(incoming(), userId) && (
+                         // Self-update of non-RBAC learning fields only
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'positionTitle', 'activeLevelId', 'passingScore', 'xpPoints', 'trainerModeEnabled', 'updatedAt'])) ||
+                         // Admin/Owner management update (Admin cannot modify OWNER or promote to OWNER)
+                         (hasRolePerm('usersCrud') &&
+                          (existing().role != 'OWNER' || isOwnerRole()) &&
+                          (incoming().role != 'OWNER' || existing().role == 'OWNER' || isOwnerRole()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role', 'outletId', 'department', 'positionTitle', 'activeLevelId', 'passingScore', 'xpPoints', 'trainerModeEnabled', 'accountStatus', 'updatedAt']))
+                       );
+
+      // Mandatory Security: OWNER account CANNOT be deleted by Admin or anyone
+      allow delete: if isValidId(userId) &&
+                       hasRolePerm('usersCrud') &&
+                       existing().role != 'OWNER' &&
+                       request.auth.uid != userId;
+
+      match /level_progress/{levelId} {
+        allow get: if isValidId(levelId) && (isOwner(userId) || hasRolePerm('reportsView'));
+        allow list: if isOwner(userId) || hasRolePerm('reportsView');
+        allow create: if isOwner(userId) &&
+                         isValidId(levelId) &&
+                         incoming().keys().hasAll(['userId', 'levelId', 'preTestScore', 'postTestScore', 'hazardScore', 'decisionScore', 'simulationScore', 'foodSafetyScore', 'haccpScore', 'fatTomScore', 'completedModules', 'completedSimulations', 'weakCompetencies', 'certificateIssued', 'readinessStatus', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'levelId', 'preTestScore', 'postTestScore', 'hazardScore', 'decisionScore', 'simulationScore', 'foodSafetyScore', 'haccpScore', 'fatTomScore', 'completedModules', 'completedSimulations', 'weakCompetencies', 'certificateIssued', 'readinessStatus', 'createdAt', 'updatedAt']) &&
+                         isValidLevelProgress(incoming(), userId, levelId);
+        allow update: if isOwner(userId) &&
+                         isValidId(levelId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().levelId == existing().levelId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidLevelProgress(incoming(), userId, levelId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['preTestScore', 'postTestScore', 'hazardScore', 'decisionScore', 'simulationScore', 'foodSafetyScore', 'haccpScore', 'fatTomScore', 'completedModules', 'completedSimulations', 'weakCompetencies', 'certificateIssued', 'readinessStatus', 'updatedAt']);
+        allow delete: if (isOwner(userId) || (hasRolePerm('usersCrud') && isOwnerRole())) && isValidId(levelId);
+      }
+
+      match /test_attempts/{attemptId} {
+        allow get: if isValidId(attemptId) && (isOwner(userId) || hasRolePerm('reportsView'));
+        allow list: if isOwner(userId) || hasRolePerm('reportsView');
+        allow create: if isOwner(userId) &&
+                         isValidId(attemptId) &&
+                         incoming().keys().hasAll(['userId', 'levelId', 'testType', 'scorePercent', 'correctCount', 'totalQuestions', 'hazardScore', 'decisionScore', 'passed', 'weakTopics', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'levelId', 'testType', 'scorePercent', 'correctCount', 'totalQuestions', 'hazardScore', 'decisionScore', 'passed', 'weakTopics', 'createdAt']) &&
+                         isValidTestAttempt(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(attemptId);
+      }
+
+      match /simulation_logs/{simLogId} {
+        allow get: if isValidId(simLogId) && (isOwner(userId) || hasRolePerm('reportsView'));
+        allow list: if isOwner(userId) || hasRolePerm('reportsView');
+        allow create: if isOwner(userId) &&
+                         isValidId(simLogId) &&
+                         incoming().keys().hasAll(['userId', 'levelId', 'simulationId', 'title', 'scorePercent', 'decisionQuality', 'notes', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'levelId', 'simulationId', 'title', 'scorePercent', 'decisionQuality', 'notes', 'createdAt']) &&
+                         isValidSimulationLog(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(simLogId);
+      }
+
+      match /trainer_assessments/{assessmentId} {
+        allow get: if isValidId(assessmentId) && (isOwner(userId) || hasRolePerm('reportsView'));
+        allow list: if isOwner(userId) || hasRolePerm('reportsView');
+        allow create: if isOwner(userId) &&
+                         isValidId(assessmentId) &&
+                         incoming().keys().hasAll(['assessorUid', 'candidateName', 'candidatePosition', 'targetLevelId', 'knowledgeScore', 'skillScore', 'attitudeScore', 'complianceScore', 'foodSafetyBehaviorScore', 'accuracyScore', 'consistencyScore', 'decisionMakingScore', 'overallScore', 'recommendation', 'coachingNotes', 'remedialModules', 'passedCriteria', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['assessorUid', 'candidateName', 'candidatePosition', 'targetLevelId', 'knowledgeScore', 'skillScore', 'attitudeScore', 'complianceScore', 'foodSafetyBehaviorScore', 'accuracyScore', 'consistencyScore', 'decisionMakingScore', 'overallScore', 'recommendation', 'coachingNotes', 'remedialModules', 'passedCriteria', 'createdAt', 'updatedAt']) &&
+                         isValidTrainerAssessment(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(assessmentId) &&
+                         incoming().assessorUid == existing().assessorUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTrainerAssessment(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['candidateName', 'candidatePosition', 'targetLevelId', 'knowledgeScore', 'skillScore', 'attitudeScore', 'complianceScore', 'foodSafetyBehaviorScore', 'accuracyScore', 'consistencyScore', 'decisionMakingScore', 'overallScore', 'recommendation', 'coachingNotes', 'remedialModules', 'passedCriteria', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(assessmentId);
+      }
+
+      match /custom_assessments/{customId} {
+        allow get: if isValidId(customId) && (isOwner(userId) || hasRolePerm('reportsView'));
+        allow list: if isOwner(userId) || hasRolePerm('reportsView');
+        allow create: if isOwner(userId) &&
+                         isValidId(customId) &&
+                         incoming().keys().hasAll(['creatorUid', 'title', 'targetLevelId', 'competencyUnit', 'focusArea', 'passingScore', 'criteriaList', 'createdAt']) &&
+                         incoming().keys().hasOnly(['creatorUid', 'title', 'targetLevelId', 'competencyUnit', 'focusArea', 'passingScore', 'criteriaList', 'createdAt']) &&
+                         isValidCustomAssessment(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(customId);
+      }
+    }
+
+    // --- RBAC Roles & Permissions ---
+    match /roles/{roleId} {
+      allow get: if isSignedIn() && isValidId(roleId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(roleId) &&
+                       hasRolePerm('rolesCrud') &&
+                       incoming().keys().hasAll(['roleKey', 'name', 'description', 'systemProtected', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['roleKey', 'name', 'description', 'systemProtected', 'createdAt', 'updatedAt']) &&
+                       isValidRoleDefinition(incoming(), roleId);
+      allow update: if isValidId(roleId) &&
+                       hasRolePerm('rolesCrud') &&
+                       roleId != 'OWNER' &&
+                       incoming().roleKey == existing().roleKey &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidRoleDefinition(incoming(), roleId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt']);
+      allow delete: if isValidId(roleId) &&
+                       hasRolePerm('rolesCrud') &&
+                       roleId != 'OWNER' &&
+                       existing().systemProtected == false;
+    }
+
+    match /permissions/{roleId} {
+      allow get: if isSignedIn() && isValidId(roleId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(roleId) &&
+                       hasRolePerm('permissionsConfig') &&
+                       incoming().keys().hasAll(['roleKey', 'usersCrud', 'outletsCrud', 'modulesCrud', 'quizzesCrud', 'designConfig', 'rolesCrud', 'permissionsConfig', 'reportsView', 'backupRestore', 'systemSettings', 'auditLogView', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['roleKey', 'usersCrud', 'outletsCrud', 'modulesCrud', 'quizzesCrud', 'designConfig', 'rolesCrud', 'permissionsConfig', 'reportsView', 'backupRestore', 'systemSettings', 'auditLogView', 'updatedAt']) &&
+                       isValidRolePermissions(incoming(), roleId);
+      allow update: if isValidId(roleId) &&
+                       hasRolePerm('permissionsConfig') &&
+                       (roleId != 'OWNER' || isOwnerRole()) &&
+                       incoming().roleKey == existing().roleKey &&
+                       isValidRolePermissions(incoming(), roleId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['usersCrud', 'outletsCrud', 'modulesCrud', 'quizzesCrud', 'designConfig', 'rolesCrud', 'permissionsConfig', 'reportsView', 'backupRestore', 'systemSettings', 'auditLogView', 'updatedAt']);
+      allow delete: if isValidId(roleId) &&
+                       hasRolePerm('permissionsConfig') &&
+                       roleId != 'OWNER' &&
+                       !(roleId in ['ADMIN', 'MANAGER', 'STAFF']);
+    }
+
+    // --- Outlets & Departments ---
+    match /outlets/{outletId} {
+      allow get: if isSignedIn() && isValidId(outletId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(outletId) &&
+                       hasRolePerm('outletsCrud') &&
+                       incoming().keys().hasAll(['code', 'name', 'city', 'region', 'managerTitle', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['code', 'name', 'city', 'region', 'managerTitle', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidOutlet(incoming());
+      allow update: if isValidId(outletId) &&
+                       hasRolePerm('outletsCrud') &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidOutlet(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'city', 'region', 'managerTitle', 'status', 'updatedAt']);
+      allow delete: if isValidId(outletId) && hasRolePerm('outletsCrud');
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isSignedIn() && isValidId(departmentId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(departmentId) &&
+                       (hasRolePerm('outletsCrud') || hasRolePerm('systemSettings')) &&
+                       incoming().keys().hasAll(['code', 'name', 'description', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['code', 'name', 'description', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidDepartment(incoming());
+      allow update: if isValidId(departmentId) &&
+                       (hasRolePerm('outletsCrud') || hasRolePerm('systemSettings')) &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidDepartment(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'description', 'status', 'updatedAt']);
+      allow delete: if isValidId(departmentId) && (hasRolePerm('outletsCrud') || hasRolePerm('systemSettings'));
+    }
+
+    // --- Training Levels, Modules & Lessons ---
+    match /training_levels/{levelId} {
+      allow get: if isSignedIn() && isValidId(levelId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(levelId) &&
+                       (hasRolePerm('modulesCrud') || hasRolePerm('systemSettings')) &&
+                       incoming().keys().hasAll(['levelKey', 'orderIndex', 'title', 'subtitle', 'themeSummary', 'passingScore', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['levelKey', 'orderIndex', 'title', 'subtitle', 'themeSummary', 'passingScore', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidTrainingLevel(incoming(), levelId);
+      allow update: if isValidId(levelId) &&
+                       (hasRolePerm('modulesCrud') || hasRolePerm('systemSettings')) &&
+                       incoming().levelKey == existing().levelKey &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTrainingLevel(incoming(), levelId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'title', 'subtitle', 'themeSummary', 'passingScore', 'status', 'updatedAt']);
+      allow delete: if isValidId(levelId) && (hasRolePerm('modulesCrud') || hasRolePerm('systemSettings'));
+    }
+
+    match /modules/{moduleId} {
+      allow get: if isSignedIn() && isValidId(moduleId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(moduleId) &&
+                       hasRolePerm('modulesCrud') &&
+                       incoming().keys().hasAll(['levelId', 'department', 'moduleCode', 'title', 'summary', 'whyItMatters', 'howToDoIt', 'riskIfWrong', 'bpomOrSkkniRef', 'status', 'orderIndex', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['levelId', 'department', 'moduleCode', 'title', 'summary', 'whyItMatters', 'howToDoIt', 'riskIfWrong', 'bpomOrSkkniRef', 'status', 'orderIndex', 'createdAt', 'updatedAt']) &&
+                       isValidModule(incoming());
+      allow update: if isValidId(moduleId) &&
+                       hasRolePerm('modulesCrud') &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidModule(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['levelId', 'department', 'moduleCode', 'title', 'summary', 'whyItMatters', 'howToDoIt', 'riskIfWrong', 'bpomOrSkkniRef', 'status', 'orderIndex', 'updatedAt']);
+      allow delete: if isValidId(moduleId) && hasRolePerm('modulesCrud');
+    }
+
+    match /lessons/{lessonId} {
+      allow get: if isSignedIn() && isValidId(lessonId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(lessonId) &&
+                       hasRolePerm('modulesCrud') &&
+                       incoming().keys().hasAll(['moduleId', 'title', 'contentType', 'contentBody', 'mediaUrl', 'durationMinutes', 'orderIndex', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['moduleId', 'title', 'contentType', 'contentBody', 'mediaUrl', 'durationMinutes', 'orderIndex', 'createdAt', 'updatedAt']) &&
+                       isValidLesson(incoming());
+      allow update: if isValidId(lessonId) &&
+                       hasRolePerm('modulesCrud') &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidLesson(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['moduleId', 'title', 'contentType', 'contentBody', 'mediaUrl', 'durationMinutes', 'orderIndex', 'updatedAt']);
+      allow delete: if isValidId(lessonId) && hasRolePerm('modulesCrud');
+    }
+
+    // --- Quizzes & Questions ---
+    match /quizzes/{quizId} {
+      allow get: if isSignedIn() && isValidId(quizId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(quizId) &&
+                       hasRolePerm('quizzesCrud') &&
+                       incoming().keys().hasAll(['title', 'levelId', 'moduleId', 'testType', 'passingScore', 'timeLimitMinutes', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'levelId', 'moduleId', 'testType', 'passingScore', 'timeLimitMinutes', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidQuiz(incoming());
+      allow update: if isValidId(quizId) &&
+                       hasRolePerm('quizzesCrud') &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidQuiz(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'levelId', 'moduleId', 'testType', 'passingScore', 'timeLimitMinutes', 'status', 'updatedAt']);
+      allow delete: if isValidId(quizId) && hasRolePerm('quizzesCrud');
+    }
+
+    match /questions/{questionId} {
+      allow get: if isSignedIn() && isValidId(questionId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(questionId) &&
+                       hasRolePerm('quizzesCrud') &&
+                       incoming().keys().hasAll(['quizId', 'levelId', 'testType', 'format', 'domain', 'topicTag', 'visualCue', 'prompt', 'options', 'correctIndex', 'explanation', 'foodSafetyPrinciple', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['quizId', 'levelId', 'testType', 'format', 'domain', 'topicTag', 'visualCue', 'prompt', 'options', 'correctIndex', 'explanation', 'foodSafetyPrinciple', 'createdAt', 'updatedAt']) &&
+                       isValidQuestion(incoming());
+      allow update: if isValidId(questionId) &&
+                       hasRolePerm('quizzesCrud') &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidQuestion(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['quizId', 'levelId', 'testType', 'format', 'domain', 'topicTag', 'visualCue', 'prompt', 'options', 'correctIndex', 'explanation', 'foodSafetyPrinciple', 'updatedAt']);
+      allow delete: if isValidId(questionId) && hasRolePerm('quizzesCrud');
+    }
+
+    // --- Analytics: Quiz Results & Learning Progress ---
+    match /quiz_results/{resultId} {
+      allow get: if isValidId(resultId) && ((isSignedIn() && existing().userId == request.auth.uid) || hasRolePerm('reportsView'));
+      allow list: if (isSignedIn() && existing().userId == request.auth.uid) || hasRolePerm('reportsView');
+      allow create: if isSignedIn() &&
+                       isValidId(resultId) &&
+                       incoming().keys().hasAll(['userId', 'userName', 'outletId', 'department', 'levelId', 'testType', 'scorePercent', 'correctCount', 'totalQuestions', 'passed', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userName', 'outletId', 'department', 'levelId', 'testType', 'scorePercent', 'correctCount', 'totalQuestions', 'passed', 'createdAt']) &&
+                       isValidQuizResult(incoming()) &&
+                       (incoming().userId == request.auth.uid || hasRolePerm('reportsView'));
+      allow update: if false;
+      allow delete: if isValidId(resultId) && hasRolePerm('backupRestore');
+    }
+
+    match /learning_progress/{progressId} {
+      allow get: if isValidId(progressId) && ((isSignedIn() && existing().userId == request.auth.uid) || hasRolePerm('reportsView'));
+      allow list: if (isSignedIn() && existing().userId == request.auth.uid) || hasRolePerm('reportsView');
+      allow create: if isSignedIn() &&
+                       isValidId(progressId) &&
+                       incoming().keys().hasAll(['userId', 'userName', 'outletId', 'department', 'levelId', 'completedModulesCount', 'completedSimulationsCount', 'preTestScore', 'postTestScore', 'readinessStatus', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userName', 'outletId', 'department', 'levelId', 'completedModulesCount', 'completedSimulationsCount', 'preTestScore', 'postTestScore', 'readinessStatus', 'updatedAt']) &&
+                       isValidLearningProgressSummary(incoming()) &&
+                       (incoming().userId == request.auth.uid || hasRolePerm('reportsView'));
+      allow update: if isSignedIn() &&
+                       isValidId(progressId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().levelId == existing().levelId &&
+                       isValidLearningProgressSummary(incoming()) &&
+                       (existing().userId == request.auth.uid || hasRolePerm('reportsView'));
+      allow delete: if isValidId(progressId) && hasRolePerm('backupRestore');
+    }
+
+    // --- Immutable Audit Logs ---
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && hasRolePerm('auditLogView');
+      allow list: if hasRolePerm('auditLogView');
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll(['actorUid', 'actorName', 'actorRole', 'actionType', 'targetCollection', 'targetId', 'targetLabel', 'riskLevel', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'actionType', 'targetCollection', 'targetId', 'targetLabel', 'riskLevel', 'details', 'createdAt']) &&
+                       isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // --- System Settings & Theme Config ---
+    match /system_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(settingId) &&
+                       (hasRolePerm('systemSettings') || hasRolePerm('designConfig')) &&
+                       isValidSystemSettings(incoming(), settingId);
+      allow update: if isValidId(settingId) &&
+                       isValidSystemSettings(incoming(), settingId) && (
+                         (settingId == 'theme_config' && hasRolePerm('designConfig')) ||
+                         (settingId == 'app_config' && hasRolePerm('systemSettings'))
+                       );
+      allow delete: if false;
+    }
+
+    // --- Backups (Owner / BackupRestore permission only) ---
+    match /backups/{backupId} {
+      allow get: if isValidId(backupId) && hasRolePerm('backupRestore');
+      allow list: if hasRolePerm('backupRestore');
+      allow create: if isValidId(backupId) &&
+                       hasRolePerm('backupRestore') &&
+                       incoming().keys().hasAll(['createdByUid', 'createdByName', 'reason', 'summaryCounts', 'payloadJson', 'createdAt']) &&
+                       incoming().keys().hasOnly(['createdByUid', 'createdByName', 'reason', 'summaryCounts', 'payloadJson', 'createdAt']) &&
+                       isValidBackup(incoming());
+      allow update: if false;
+      allow delete: if isValidId(backupId) && hasRolePerm('backupRestore');
+    }
+  }
+}

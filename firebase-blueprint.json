@@ -1,0 +1,463 @@
+{
+  "entities": {
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Profil akun pengguna, peran RBAC, outlet, departemen, dan progres dasar.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID atau ID karyawan" },
+        "displayName": { "type": "string", "description": "Nama pengguna" },
+        "email": { "type": "string", "description": "Email akun pengguna" },
+        "role": { "type": "string", "description": "ID Role RBAC: OWNER, ADMIN, MANAGER, STAFF, atau role kustom" },
+        "outletId": { "type": "string", "description": "ID cabang restoran" },
+        "department": { "type": "string", "description": "Departemen: Kitchen, Service, Cashier, Bar" },
+        "positionTitle": { "type": "string", "description": "Jabatan operasional" },
+        "activeLevelId": { "type": "string", "description": "Jenjang aktif: cook_helper, cook, leader_cook, atau kustom" },
+        "passingScore": { "type": "integer", "description": "Ambang skor kelulusan (50-100)" },
+        "xpPoints": { "type": "integer", "description": "Poin gamifikasi" },
+        "trainerModeEnabled": { "type": "boolean", "description": "Status mode trainer" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "INACTIVE"], "description": "Status akun aktif" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "role", "outletId", "department", "positionTitle", "activeLevelId", "passingScore", "xpPoints", "trainerModeEnabled", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "RoleDefinition": {
+      "title": "RoleDefinition",
+      "description": "Definisi role sistem dan kustom (OWNER, ADMIN, MANAGER, STAFF).",
+      "type": "object",
+      "properties": {
+        "roleKey": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "systemProtected": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roleKey", "name", "description", "systemProtected", "createdAt", "updatedAt"]
+    },
+    "RolePermissions": {
+      "title": "RolePermissions",
+      "description": "Matriks hak akses granular untuk setiap role.",
+      "type": "object",
+      "properties": {
+        "roleKey": { "type": "string" },
+        "usersCrud": { "type": "boolean" },
+        "outletsCrud": { "type": "boolean" },
+        "modulesCrud": { "type": "boolean" },
+        "quizzesCrud": { "type": "boolean" },
+        "designConfig": { "type": "boolean" },
+        "rolesCrud": { "type": "boolean" },
+        "permissionsConfig": { "type": "boolean" },
+        "reportsView": { "type": "boolean" },
+        "backupRestore": { "type": "boolean" },
+        "systemSettings": { "type": "boolean" },
+        "auditLogView": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roleKey", "usersCrud", "outletsCrud", "modulesCrud", "quizzesCrud", "designConfig", "rolesCrud", "permissionsConfig", "reportsView", "backupRestore", "systemSettings", "auditLogView", "updatedAt"]
+    },
+    "Outlet": {
+      "title": "Outlet",
+      "description": "Data cabang restoran.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "city": { "type": "string" },
+        "region": { "type": "string" },
+        "managerTitle": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "city", "region", "managerTitle", "status", "createdAt", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Departemen operasional restoran (Kitchen, Service, Cashier, Bar).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "description", "status", "createdAt", "updatedAt"]
+    },
+    "TrainingLevelConfig": {
+      "title": "TrainingLevelConfig",
+      "description": "Konfigurasi jenjang training karyawan.",
+      "type": "object",
+      "properties": {
+        "levelKey": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "themeSummary": { "type": "string" },
+        "passingScore": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "ARCHIVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["levelKey", "orderIndex", "title", "subtitle", "themeSummary", "passingScore", "status", "createdAt", "updatedAt"]
+    },
+    "TrainingModuleConfig": {
+      "title": "TrainingModuleConfig",
+      "description": "Materi pembelajaran dinamis yang dikelola Owner/Trainer.",
+      "type": "object",
+      "properties": {
+        "levelId": { "type": "string" },
+        "department": { "type": "string" },
+        "moduleCode": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "whyItMatters": { "type": "string" },
+        "howToDoIt": { "type": "array" },
+        "riskIfWrong": { "type": "string" },
+        "bpomOrSkkniRef": { "type": "string" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["levelId", "department", "moduleCode", "title", "summary", "whyItMatters", "howToDoIt", "riskIfWrong", "bpomOrSkkniRef", "status", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "LessonItem": {
+      "title": "LessonItem",
+      "description": "Unit pelajaran (video, teks, gambar, simulasi) di dalam modul.",
+      "type": "object",
+      "properties": {
+        "moduleId": { "type": "string" },
+        "title": { "type": "string" },
+        "contentType": { "type": "string", "enum": ["TEXT", "VIDEO", "IMAGE", "SIMULATION"] },
+        "contentBody": { "type": "string" },
+        "mediaUrl": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["moduleId", "title", "contentType", "contentBody", "mediaUrl", "durationMinutes", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "QuizConfig": {
+      "title": "QuizConfig",
+      "description": "Konfigurasi paket ujian Pre-Test dan Post-Test.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "levelId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "testType": { "type": "string", "enum": ["PRE_TEST", "POST_TEST"] },
+        "passingScore": { "type": "integer" },
+        "timeLimitMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "DRAFT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "levelId", "moduleId", "testType", "passingScore", "timeLimitMinutes", "status", "createdAt", "updatedAt"]
+    },
+    "QuizQuestionConfig": {
+      "title": "QuizQuestionConfig",
+      "description": "Bank soal ujian pre-test dan post-test.",
+      "type": "object",
+      "properties": {
+        "quizId": { "type": "string" },
+        "levelId": { "type": "string" },
+        "testType": { "type": "string", "enum": ["PRE_TEST", "POST_TEST"] },
+        "format": { "type": "string" },
+        "domain": { "type": "string" },
+        "topicTag": { "type": "string" },
+        "visualCue": { "type": "string" },
+        "prompt": { "type": "string" },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "integer" },
+        "explanation": { "type": "string" },
+        "foodSafetyPrinciple": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["quizId", "levelId", "testType", "format", "domain", "topicTag", "visualCue", "prompt", "options", "correctIndex", "explanation", "foodSafetyPrinciple", "createdAt", "updatedAt"]
+    },
+    "QuizResultRecord": {
+      "title": "QuizResultRecord",
+      "description": "Rekap hasil ujian karyawan untuk analitik Owner & laporan.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "outletId": { "type": "string" },
+        "department": { "type": "string" },
+        "levelId": { "type": "string" },
+        "testType": { "type": "string", "enum": ["PRE_TEST", "POST_TEST"] },
+        "scorePercent": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "passed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "outletId", "department", "levelId", "testType", "scorePercent", "correctCount", "totalQuestions", "passed", "createdAt"]
+    },
+    "LearningProgressRecord": {
+      "title": "LearningProgressRecord",
+      "description": "Ringkasan progres belajar karyawan lintas outlet & jenjang.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "outletId": { "type": "string" },
+        "department": { "type": "string" },
+        "levelId": { "type": "string" },
+        "completedModulesCount": { "type": "integer" },
+        "completedSimulationsCount": { "type": "integer" },
+        "preTestScore": { "type": "integer" },
+        "postTestScore": { "type": "integer" },
+        "readinessStatus": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "outletId", "department", "levelId", "completedModulesCount", "completedSimulationsCount", "preTestScore", "postTestScore", "readinessStatus", "updatedAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Catatan audit aktivitas perubahan penting dan tindakan berisiko.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "actionType": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetLabel": { "type": "string" },
+        "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "actionType", "targetCollection", "targetId", "targetLabel", "riskLevel", "details", "createdAt"]
+    },
+    "SystemSettingDocument": {
+      "title": "SystemSettingDocument",
+      "description": "Pengaturan aplikasi dan desain tampilan global.",
+      "type": "object",
+      "properties": {
+        "settingType": { "type": "string", "enum": ["APP_CONFIG", "THEME_CONFIG"] },
+        "brandName": { "type": "string" },
+        "controlCenterTitle": { "type": "string" },
+        "heroTitle": { "type": "string" },
+        "heroSubtitle": { "type": "string" },
+        "primaryPalette": { "type": "string" },
+        "cardRadiusDp": { "type": "integer" },
+        "darkModeDefault": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "defaultPassingScore": { "type": "integer" },
+        "autoBackupBeforeDelete": { "type": "boolean" },
+        "simulationEnabled": { "type": "boolean" },
+        "trainerModeDefault": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingType", "updatedBy", "updatedAt"]
+    },
+    "DatabaseBackup": {
+      "title": "DatabaseBackup",
+      "description": "Snapshot backup data LMS untuk pemulihan jika terjadi kesalahan.",
+      "type": "object",
+      "properties": {
+        "createdByUid": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "reason": { "type": "string" },
+        "summaryCounts": { "type": "string" },
+        "payloadJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdByUid", "createdByName", "reason", "summaryCounts", "payloadJson", "createdAt"]
+    },
+    "LevelProgress": {
+      "title": "LevelProgress",
+      "description": "Progres kompetensi, skor pre-test/post-test, simulasi, dan sertifikat internal per level karier.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "levelId": { "type": "string" },
+        "preTestScore": { "type": "integer" },
+        "postTestScore": { "type": "integer" },
+        "hazardScore": { "type": "integer" },
+        "decisionScore": { "type": "integer" },
+        "simulationScore": { "type": "integer" },
+        "foodSafetyScore": { "type": "integer" },
+        "haccpScore": { "type": "integer" },
+        "fatTomScore": { "type": "integer" },
+        "completedModules": { "type": "array" },
+        "completedSimulations": { "type": "array" },
+        "weakCompetencies": { "type": "array" },
+        "certificateIssued": { "type": "boolean" },
+        "readinessStatus": { "type": "string", "enum": ["BELUM_SIAP", "PERLU_COACHING", "SIAP_OBSERVASI", "DIREKOMENDASIKAN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "levelId", "preTestScore", "postTestScore", "hazardScore", "decisionScore", "simulationScore", "foodSafetyScore", "haccpScore", "fatTomScore", "completedModules", "completedSimulations", "weakCompetencies", "certificateIssued", "readinessStatus", "createdAt", "updatedAt"]
+    },
+    "TestAttempt": {
+      "title": "TestAttempt",
+      "description": "Riwayat pengerjaan pre-test dan post-test per jenjang.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "levelId": { "type": "string" },
+        "testType": { "type": "string", "enum": ["PRE_TEST", "POST_TEST"] },
+        "scorePercent": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "hazardScore": { "type": "integer" },
+        "decisionScore": { "type": "integer" },
+        "passed": { "type": "boolean" },
+        "weakTopics": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "levelId", "testType", "scorePercent", "correctCount", "totalQuestions", "hazardScore", "decisionScore", "passed", "weakTopics", "createdAt"]
+    },
+    "SimulationLog": {
+      "title": "SimulationLog",
+      "description": "Catatan hasil praktik simulasi dapur.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "levelId": { "type": "string" },
+        "simulationId": { "type": "string" },
+        "title": { "type": "string" },
+        "scorePercent": { "type": "integer" },
+        "decisionQuality": { "type": "string", "enum": ["TEPAT", "PERLU_KOREKSI", "BERISIKO"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "levelId", "simulationId", "title", "scorePercent", "decisionQuality", "notes", "createdAt"]
+    },
+    "TrainerAssessment": {
+      "title": "TrainerAssessment",
+      "description": "Lembar observasi praktik dan coaching Trainer/Assessor.",
+      "type": "object",
+      "properties": {
+        "assessorUid": { "type": "string" },
+        "candidateName": { "type": "string" },
+        "candidatePosition": { "type": "string" },
+        "targetLevelId": { "type": "string" },
+        "knowledgeScore": { "type": "integer" },
+        "skillScore": { "type": "integer" },
+        "attitudeScore": { "type": "integer" },
+        "complianceScore": { "type": "integer" },
+        "foodSafetyBehaviorScore": { "type": "integer" },
+        "accuracyScore": { "type": "integer" },
+        "consistencyScore": { "type": "integer" },
+        "decisionMakingScore": { "type": "integer" },
+        "overallScore": { "type": "integer" },
+        "recommendation": { "type": "string", "enum": ["SIAP_NAIK_LEVEL", "PERLU_COACHING", "REMEDIAL_WAJIB"] },
+        "coachingNotes": { "type": "string" },
+        "remedialModules": { "type": "array" },
+        "passedCriteria": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assessorUid", "candidateName", "candidatePosition", "targetLevelId", "knowledgeScore", "skillScore", "attitudeScore", "complianceScore", "foodSafetyBehaviorScore", "accuracyScore", "consistencyScore", "decisionMakingScore", "overallScore", "recommendation", "coachingNotes", "remedialModules", "passedCriteria", "createdAt", "updatedAt"]
+    },
+    "CustomAssessment": {
+      "title": "CustomAssessment",
+      "description": "Instrumen asesmen praktik buatan Trainer/Assessor.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string" },
+        "title": { "type": "string" },
+        "targetLevelId": { "type": "string" },
+        "competencyUnit": { "type": "string" },
+        "focusArea": { "type": "string", "enum": ["FOOD_SAFETY", "HACCP", "FAT_TOM", "BPOM_COMPLIANCE"] },
+        "passingScore": { "type": "integer" },
+        "criteriaList": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorUid", "title", "targetLevelId", "competencyUnit", "focusArea", "passingScore", "criteriaList", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "Profil pengguna utama dan role RBAC"
+    },
+    "/users/{userId}/level_progress/{levelId}": {
+      "schema": { "$ref": "#/entities/LevelProgress" },
+      "description": "Progres kompetensi per jenjang"
+    },
+    "/users/{userId}/test_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/TestAttempt" },
+      "description": "Riwayat pre-test dan post-test"
+    },
+    "/users/{userId}/simulation_logs/{simLogId}": {
+      "schema": { "$ref": "#/entities/SimulationLog" },
+      "description": "Riwayat simulasi kerja dapur"
+    },
+    "/users/{userId}/trainer_assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/TrainerAssessment" },
+      "description": "Hasil observasi Trainer/Assessor"
+    },
+    "/users/{userId}/custom_assessments/{customId}": {
+      "schema": { "$ref": "#/entities/CustomAssessment" },
+      "description": "Template asesmen praktik"
+    },
+    "/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/RoleDefinition" },
+      "description": "Daftar role sistem dan kustom"
+    },
+    "/permissions/{roleId}": {
+      "schema": { "$ref": "#/entities/RolePermissions" },
+      "description": "Matriks hak akses per role"
+    },
+    "/outlets/{outletId}": {
+      "schema": { "$ref": "#/entities/Outlet" },
+      "description": "Data cabang restoran"
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Data departemen restoran"
+    },
+    "/training_levels/{levelId}": {
+      "schema": { "$ref": "#/entities/TrainingLevelConfig" },
+      "description": "Jenjang training"
+    },
+    "/modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/TrainingModuleConfig" },
+      "description": "Materi pembelajaran"
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonItem" },
+      "description": "Unit pelajaran (video, teks, gambar, simulasi)"
+    },
+    "/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/QuizConfig" },
+      "description": "Daftar pre-test dan post-test"
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/QuizQuestionConfig" },
+      "description": "Bank soal"
+    },
+    "/quiz_results/{resultId}": {
+      "schema": { "$ref": "#/entities/QuizResultRecord" },
+      "description": "Hasil ujian seluruh karyawan"
+    },
+    "/learning_progress/{progressId}": {
+      "schema": { "$ref": "#/entities/LearningProgressRecord" },
+      "description": "Progres belajar seluruh karyawan"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Log audit aktivitas penting (immutable)"
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettingDocument" },
+      "description": "Pengaturan aplikasi dan desain tampilan"
+    },
+    "/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/DatabaseBackup" },
+      "description": "Snapshot backup & restore database"
+    }
+  }
+}
